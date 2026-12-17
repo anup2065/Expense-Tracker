@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b3d2e">
+  <title>Expense Tracker</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="bg-shape bg-shape-one"></div>
+  <div class="bg-shape bg-shape-two"></div>
+
+  <main class="app">
+    <header class="header">
+      <div>
+        <h1>Expense Tracker</h1>
+        <p>Offline-first remaining balance tracker &amp; SQLite sync</p>
+      </div>
+      <div class="header-actions">
+        <button id="syncStatusBtn" type="button" class="pill hidden" title="Click to sync now">Synced</button>
+        <button id="themeToggleBtn" type="button" class="btn ghost" title="Toggle theme">Dark</button>
+        <button id="lockBtn" type="button" class="btn ghost hidden">Lock</button>
+      </div>
+    </header>
+
+    <section id="pinGate" class="card pin-card">
+      <h2>Secure Access</h2>
+      <p id="pinHint">Checking server status...</p>
+      <form id="pinForm" class="stack">
+        <input id="pinInput" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" placeholder="Enter 4-6 digit PIN" required>
+        <input id="pinConfirmInput" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" placeholder="Confirm PIN" class="hidden">
+        <button id="pinSubmitBtn" type="submit" class="btn primary">Unlock</button>
+      </form>
+      <p id="pinError" class="error" aria-live="polite"></p>
+    </section>
+
+    <section id="appContent" class="hidden">
+      <nav class="tabs" aria-label="Main views">
+        <button class="tab active" data-view="dashboardView">Dashboard</button>
+        <button class="tab" data-view="historyView">History &amp; Cycles</button>
+        <button class="tab" data-view="settingsView">Backup &amp; Settings</button>
+      </nav>
+
+      <section id="dashboardView" class="view active">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <div class="btn-row" style="align-items:center;">
+                <h2 id="activeCycleHeading">Current Cycle</h2>
+                <button type="button" id="renameCycleBtn" class="btn sm">Rename</button>
+              </div>
+              <p id="activeCycleMeta" class="muted-text"></p>
+            </div>
+            <div class="btn-row">
+              <button type="button" id="cycleSettingsBtn" class="btn">Cycle Goal</button>
+              <button type="button" id="resetCycleBtn" class="btn warning">Reset Cycle</button>
+            </div>
+          </div>
+
+          <div class="mode-switch" role="group" aria-label="Entry type">
+            <button type="button" class="mode-btn active" data-entry-type="balance">Remaining Balance</button>
+            <button type="button" class="mode-btn" data-entry-type="topup">+ Added Money (Top-Up)</button>
+          </div>
+
+          <form id="entryForm" class="grid-form">
+            <label>
+              Date
+              <input id="dateInput" type="date" required>
+            </label>
+            <label>
+              <span id="amountLabel">Remaining Amount (Rs)</span>
+              <input id="amountInput" type="number" step="0.01" min="0" required placeholder="0.00">
+            </label>
+            <label>
+              Note (optional)
+              <input id="noteInput" type="text" maxlength="120" placeholder="e.g. Groceries, Salary">
+            </label>
+            <button type="submit" id="saveEntryBtn" class="btn primary">Save Entry</button>
+          </form>
+        </article>
+
+        <article class="metrics-grid">
+          <div class="metric card">
+            <h3>Current Balance</h3>
+            <p id="currentBalanceMetric">Rs 0.00</p>
+          </div>
+          <div class="metric card">
+            <h3>Total Spent</h3>
+            <p id="totalSpentMetric">Rs 0.00</p>
+          </div>
+          <div class="metric card">
+            <h3>Daily Average</h3>
+            <p id="avgMetric">Rs 0.00</p>
+          </div>
+          <div class="metric card">
+            <h3>Highest Spend</h3>
+            <p id="highestSpendMetric">Rs 0.00</p>
+          </div>
+          <div class="metric card">
+            <h3>Highest Balance</h3>
+            <p id="highestBalanceMetric">Rs 0.00</p>
+          </div>
+          <div class="metric card">
+            <h3>Safe Daily Spend</h3>
+            <p id="safeDailyMetric">Set Goal</p>
+            <small id="safeDailySub" class="muted-text"></small>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h2>Trends</h2>
+            <div class="btn-row">
+              <button type="button" class="pill active" data-chart-mode="balance">Balance</button>
+              <button type="button" class="pill" data-chart-mode="spend">Daily Spend</button>
+            </div>
+          </div>
+          <div id="chartContainer" class="chart-box"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h2>Current Cycle Entries</h2>
+            <input id="searchInput" class="search-input" type="search" placeholder="Filter by note or date...">
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Remaining</th>
+                  <th>Spend</th>
+                  <th>Top-Up</th>
+                  <th>Note</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="entriesBody"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <section id="historyView" class="view">
+        <article class="metrics-grid">
+          <div class="metric card">
+            <h3>Highest Spend Ever</h3>
+            <p id="highestSpendEverMetric">Rs 0.00</p>
+          </div>
+          <div class="metric card">
+            <h3>Highest Balance Ever</h3>
+            <p id="highestBalanceEverMetric">Rs 0.00</p>
+          </div>
+          <div class="metric card">
+            <h3>Past Cycles</h3>
+            <p id="totalCyclesMetric">0</p>
+          </div>
+        </article>
+
+        <article class="card">
+          <h2>Archived Cycles</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Cycle</th>
+                  <th>Period</th>
+                  <th>Total Spent</th>
+                  <th>Daily Avg</th>
+                  <th>Highest Spend</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="historyBody"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <section id="settingsView" class="view">
+        <div class="two-col">
+          <article class="card">
+            <h2>Backup &amp; Restore</h2>
+            <p class="muted-text">Export full data (JSON or CSV), or restore a v1/v2 JSON backup.</p>
+            <div class="actions">
+              <button id="exportJsonBtn" type="button" class="btn primary">Export JSON Backup</button>
+              <button id="exportCsvBtn" type="button" class="btn">Export Entries CSV</button>
+              <label class="btn file-btn">
+                Import JSON Backup
+                <input id="importJsonInput" type="file" accept=".json,application/json" hidden>
+              </label>
+            </div>
+          </article>
+
+          <article class="card">
+            <h2>Change PIN</h2>
+            <form id="changePinForm" class="stack">
+              <input id="oldPinInput" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" placeholder="Current PIN" required>
+              <input id="newPinInput" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" placeholder="New 4-6 digit PIN" required>
+              <input id="confirmNewPinInput" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" placeholder="Confirm New PIN" required>
+              <button type="submit" class="btn primary">Update PIN</button>
+            </form>
+          </article>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div id="modalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal card">
+      <div class="card-head">
+        <h2 id="modalTitle">Modal</h2>
+        <button id="modalCloseBtn" type="button" class="btn ghost">Close</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
