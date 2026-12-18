@@ -48,6 +48,7 @@ const el = {
   currentBalanceMetric: document.getElementById("currentBalanceMetric"),
   totalSpentMetric: document.getElementById("totalSpentMetric"),
   avgMetric: document.getElementById("avgMetric"),
+  monthlyEstimateSub: document.getElementById("monthlyEstimateSub"),
   highestSpendMetric: document.getElementById("highestSpendMetric"),
   highestBalanceMetric: document.getElementById("highestBalanceMetric"),
   safeDailyMetric: document.getElementById("safeDailyMetric"),
@@ -503,6 +504,9 @@ function renderAll() {
   el.currentBalanceMetric.textContent = formatRs(analysis.currentBalance);
   el.totalSpentMetric.textContent = formatRs(analysis.totalSpent);
   el.avgMetric.textContent = formatRs(analysis.dailyAverage);
+  if (el.monthlyEstimateSub) {
+    el.monthlyEstimateSub.textContent = `Est. Monthly (×30): ${formatRs(round2(analysis.dailyAverage * 30))}`;
+  }
   el.highestSpendMetric.textContent = formatRs(analysis.highestSpend);
   el.highestBalanceMetric.textContent = formatRs(analysis.highestBalance);
 
