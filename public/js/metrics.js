@@ -22,7 +22,7 @@ export function sortEntriesChronological(entries = []) {
   });
 }
 
-function daysBetweenISO(startISO, endISO) {
+export function daysBetweenISO(startISO, endISO) {
   const [y1, m1, d1] = startISO.split("-").map(Number);
   const [y2, m2, d2] = endISO.split("-").map(Number);
   return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
@@ -122,5 +122,84 @@ export function computeAllTimeRecords(activeCycle, archivedCycles = []) {
     highestSpendEver: round2(highestSpendEver),
     highestBalanceEver: round2(highestBalanceEver),
     totalArchivedCycles: archivedCycles.length
+  };
+}
+
+export function shiftDateISO(dateISO, deltaDays) {
+  const [y, m, d] = dateISO.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().slice(0, 10);
+}
+
+export function analyzeRange(activeCycle, archivedCycles = [], startDate, endDate) {
+  const rangeDays = startDate && endDate && startDate <= endDate
+    ? daysBetweenISO(startDate, endDate) + 1
+    : 0;
+
+  let firstEverDate = null;
+  const allEntries = [];
+  for (const cycle of [activeCycle, ...archivedCycles].filter(Boolean)) {
+    const analyzed = analyzeCycle(cycle);
+    for (const entry of analyzed.entries) {
+      if (!firstEverDate || entry.date < firstEverDate) {
+        firstEverDate = entry.date;
+      }
+      if (entry.date >= startDate && entry.date <= endDate) {
+        allEntries.push({
+          ...entry,
+          cycleName: cycle.name,
+          cycleId: cycle.id
+        });
+      }
+    }
+  }
+
+  const sorted = sortEntriesChronological(allEntries);
+  let totalSpent = 0;
+  let totalTopUps = 0;
+  let highestSpend = 0;
+  let highestSpendDate = "";
+  let highestBalance = 0;
+  const uniqueDates = new Set();
+
+  for (const e of sorted) {
+    uniqueDates.add(e.date);
+    if (e.type === "topup") {
+      totalTopUps = round2(totalTopUps + e.amount);
+    } else {
+      totalSpent = round2(totalSpent + e.spend);
+      if (e.spend > highestSpend) {
+        highestSpend = round2(e.spend);
+        highestSpendDate = e.date;
+      }
+    }
+    if (e.runningBalance > highestBalance) highestBalance = round2(e.runningBalance);
+  }
+
+  const effectiveStartDate =
+    firstEverDate && startDate < firstEverDate ? firstEverDate : startDate;
+
+  const divisorDays =
+    firstEverDate && effectiveStartDate && endDate && effectiveStartDate <= endDate
+      ? daysBetweenISO(effectiveStartDate, endDate) + 1
+      : 0;
+
+  const dailyAverage = divisorDays > 0 ? round2(totalSpent / divisorDays) : 0;
+
+  return {
+    entries: sorted,
+    startDate,
+    endDate,
+    firstEverDate,
+    effectiveStartDate,
+    rangeDays,
+    divisorDays,
+    loggedDays: uniqueDates.size,
+    totalSpent,
+    totalTopUps,
+    dailyAverage,
+    highestSpend,
+    highestSpendDate,
+    highestBalance
   };
 }

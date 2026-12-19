@@ -1,5 +1,5 @@
 import { generateId, hashPin } from "./crypto.js";
-import { analyzeCycle, computeAllTimeRecords, formatRs, round2, todayISO } from "./metrics.js";
+import { analyzeCycle, analyzeRange, computeAllTimeRecords, formatRs, round2, shiftDateISO, todayISO } from "./metrics.js";
 import { renderTrendChart } from "./charts.js";
 import {
   changePinRemote,
@@ -19,6 +19,8 @@ let unlocked = false;
 let hasServerPin = Boolean(getLocalPinHash());
 let entryType = "balance";
 let chartMode = "balance";
+let rangePreset = "7";
+let rangeChartMode = "spend";
 
 const el = {
   pinGate: document.getElementById("pinGate"),
@@ -67,6 +69,21 @@ const el = {
   modalTitle: document.getElementById("modalTitle"),
   modalBody: document.getElementById("modalBody"),
   modalCloseBtn: document.getElementById("modalCloseBtn"),
+  rangePeriodMeta: document.getElementById("rangePeriodMeta"),
+  customRangeBar: document.getElementById("customRangeBar"),
+  rangeFromInput: document.getElementById("rangeFromInput"),
+  rangeToInput: document.getElementById("rangeToInput"),
+  rangeTotalSpentMetric: document.getElementById("rangeTotalSpentMetric"),
+  rangeAvgMetric: document.getElementById("rangeAvgMetric"),
+  rangeMonthlySub: document.getElementById("rangeMonthlySub"),
+  rangeTopUpsMetric: document.getElementById("rangeTopUpsMetric"),
+  rangeHighestSpendMetric: document.getElementById("rangeHighestSpendMetric"),
+  rangeHighestSpendSub: document.getElementById("rangeHighestSpendSub"),
+  rangeHighestBalanceMetric: document.getElementById("rangeHighestBalanceMetric"),
+  rangeLoggedDaysMetric: document.getElementById("rangeLoggedDaysMetric"),
+  rangeChartContainer: document.getElementById("rangeChartContainer"),
+  rangeSearchInput: document.getElementById("rangeSearchInput"),
+  rangeEntriesBody: document.getElementById("rangeEntriesBody"),
   toastContainer: document.getElementById("toastContainer")
 };
 
@@ -161,6 +178,32 @@ function bindEvents() {
       renderChart();
     });
   });
+
+  if (el.rangeFromInput && el.rangeToInput) {
+    el.rangeToInput.value = todayISO();
+    el.rangeFromInput.value = shiftDateISO(todayISO(), -6);
+    el.rangeFromInput.addEventListener("change", () => renderRangeView());
+    el.rangeToInput.addEventListener("change", () => renderRangeView());
+  }
+
+  document.querySelectorAll("[data-range-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      rangePreset = btn.dataset.rangePreset;
+      document.querySelectorAll("[data-range-preset]").forEach((b) => b.classList.toggle("active", b === btn));
+      el.customRangeBar?.classList.toggle("hidden", rangePreset !== "custom");
+      renderRangeView();
+    });
+  });
+
+  document.querySelectorAll("[data-range-chart-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      rangeChartMode = btn.dataset.rangeChartMode;
+      document.querySelectorAll("[data-range-chart-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+      renderRangeView();
+    });
+  });
+
+  el.rangeSearchInput?.addEventListener("input", () => renderRangeView());
 
   window.addEventListener("online", () => {
     if (unlocked) attemptSync(false);
@@ -524,6 +567,7 @@ function renderAll() {
 
   renderChart(analysis);
   renderEntries(analysis);
+  renderRangeView();
   renderHistory();
   updateSyncPill();
 }
@@ -749,6 +793,126 @@ function openMergeCycleModal(cycle) {
     document.querySelector('.tab[data-view="dashboardView"]')?.click();
     toast(`Cycles merged into "${mergedName}"!`);
   });
+}
+
+function renderRangeView() {
+  if (!el.rangePeriodMeta) return;
+
+  const today = todayISO();
+  let startDate = shiftDateISO(today, -6);
+  let endDate = today;
+
+  if (rangePreset === "30") {
+    startDate = shiftDateISO(today, -29);
+    endDate = today;
+  } else if (rangePreset === "custom") {
+    startDate = el.rangeFromInput?.value || shiftDateISO(today, -6);
+    endDate = el.rangeToInput?.value || today;
+  }
+
+  if (startDate > endDate) {
+    el.rangePeriodMeta.textContent = "Start date must be on or before end date.";
+    el.rangeTotalSpentMetric.textContent = formatRs(0);
+    el.rangeAvgMetric.textContent = formatRs(0);
+    el.rangeMonthlySub.textContent = "";
+    el.rangeTopUpsMetric.textContent = formatRs(0);
+    el.rangeHighestSpendMetric.textContent = formatRs(0);
+    el.rangeHighestSpendSub.textContent = "";
+    el.rangeHighestBalanceMetric.textContent = formatRs(0);
+    el.rangeLoggedDaysMetric.textContent = "0 / 0";
+    el.rangeChartContainer.innerHTML = `<p class="muted-text">Pick a valid date range.</p>`;
+    el.rangeEntriesBody.innerHTML = `<tr><td colspan="6">Invalid date range.</td></tr>`;
+    return;
+  }
+
+  const range = analyzeRange(state.activeCycle, state.archivedCycles, startDate, endDate);
+
+  if (!range.firstEverDate) {
+    el.rangePeriodMeta.textContent = `${range.startDate} to ${range.endDate} · No entries logged yet`;
+  } else if (range.divisorDays === 0) {
+    el.rangePeriodMeta.textContent = `${range.startDate} to ${range.endDate} · Before your first logged date (${range.firstEverDate})`;
+  } else if (range.effectiveStartDate !== range.startDate) {
+    el.rangePeriodMeta.textContent = `${range.startDate} to ${range.endDate} · Average divided by ${range.divisorDays} day(s) (since first log on ${range.firstEverDate})`;
+  } else {
+    el.rangePeriodMeta.textContent = `${range.startDate} to ${range.endDate} · ${range.rangeDays} day(s) (average divided by all ${range.divisorDays} days)`;
+  }
+  el.rangeTotalSpentMetric.textContent = formatRs(range.totalSpent);
+  el.rangeAvgMetric.textContent = formatRs(range.dailyAverage);
+  el.rangeMonthlySub.textContent = `Est. Monthly (×30): ${formatRs(round2(range.dailyAverage * 30))}`;
+  el.rangeTopUpsMetric.textContent = formatRs(range.totalTopUps);
+  el.rangeHighestSpendMetric.textContent = formatRs(range.highestSpend);
+  el.rangeHighestSpendSub.textContent = range.highestSpendDate ? `on ${range.highestSpendDate}` : "";
+  el.rangeHighestBalanceMetric.textContent = formatRs(range.highestBalance);
+  el.rangeLoggedDaysMetric.textContent = `${range.loggedDays} / ${range.divisorDays || range.rangeDays}`;
+
+  renderTrendChart(el.rangeChartContainer, range, rangeChartMode);
+
+  const query = (el.rangeSearchInput?.value || "").trim().toLowerCase();
+  const grouped = new Map();
+  for (const item of range.entries) {
+    const key = `${item.date}__${item.cycleId}`;
+    if (!grouped.has(key)) {
+      grouped.set(key, {
+        date: item.date,
+        cycleName: item.cycleName,
+        topUps: [],
+        balanceEntry: null,
+        entries: []
+      });
+    }
+    const row = grouped.get(key);
+    row.entries.push(item);
+    if (item.type === "topup") row.topUps.push(item);
+    else row.balanceEntry = item;
+  }
+
+  const display = [...grouped.values()]
+    .reverse()
+    .filter(
+      (row) =>
+        !query ||
+        row.date.includes(query) ||
+        row.cycleName.toLowerCase().includes(query) ||
+        row.entries.some((e) => e.note.toLowerCase().includes(query) || e.type.includes(query))
+    );
+
+  el.rangeEntriesBody.innerHTML = "";
+  if (!display.length) {
+    el.rangeEntriesBody.innerHTML = `<tr><td colspan="6">No entries found in this range.</td></tr>`;
+    return;
+  }
+
+  for (const row of display) {
+    const tr = document.createElement("tr");
+
+    const topUpTotal = round2(row.topUps.reduce((sum, t) => sum + t.amount, 0));
+    const topUpHtml = row.topUps.length
+      ? `<span class="positive">+${formatRs(topUpTotal)}</span>`
+      : `<span class="muted-text">—</span>`;
+
+    const bal = row.balanceEntry;
+    const remainingHtml = bal ? formatRs(bal.amount) : `<span class="muted-text">—</span>`;
+    const spendHtml = !bal
+      ? `<span class="muted-text">—</span>`
+      : bal.spend > 0
+        ? `<span class="negative">-${formatRs(bal.spend)} spent</span>`
+        : bal.spend < 0
+          ? `<span class="positive">+${formatRs(Math.abs(bal.spend))} surplus</span>`
+          : `<span class="muted-text">Baseline</span>`;
+
+    const notes = row.entries.map((e) => e.note).filter(Boolean);
+    const noteHtml = notes.length ? escapeHtml(notes.join(" · ")) : `<span class="muted-text">—</span>`;
+
+    tr.innerHTML = `
+      <td data-label="Date">${escapeHtml(row.date)}</td>
+      <td data-label="Cycle">${escapeHtml(row.cycleName)}</td>
+      <td data-label="Remaining">${remainingHtml}</td>
+      <td data-label="Spend">${spendHtml}</td>
+      <td data-label="Top-Up">${topUpHtml}</td>
+      <td data-label="Note">${noteHtml}</td>
+    `;
+    el.rangeEntriesBody.appendChild(tr);
+  }
 }
 
 function renderHistory() {

@@ -39,6 +39,7 @@
     <section id="appContent" class="hidden">
       <nav class="tabs" aria-label="Main views">
         <button class="tab active" data-view="dashboardView">Dashboard</button>
+        <button class="tab" data-view="rangeView">Time Range</button>
         <button class="tab" data-view="historyView">History &amp; Cycles</button>
         <button class="tab" data-view="settingsView">Backup &amp; Settings</button>
       </nav>
@@ -139,6 +140,95 @@
                 </tr>
               </thead>
               <tbody id="entriesBody"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <section id="rangeView" class="view">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Past Time Range</h2>
+              <p id="rangePeriodMeta" class="muted-text"></p>
+            </div>
+            <div class="btn-row" role="group" aria-label="Time range presets">
+              <button type="button" class="pill active" data-range-preset="7">7 Days</button>
+              <button type="button" class="pill" data-range-preset="30">30 Days</button>
+              <button type="button" class="pill" data-range-preset="custom">Custom</button>
+            </div>
+          </div>
+
+          <div id="customRangeBar" class="grid-form hidden">
+            <label>
+              From Date
+              <input id="rangeFromInput" type="date">
+            </label>
+            <label>
+              To Date
+              <input id="rangeToInput" type="date">
+            </label>
+          </div>
+        </article>
+
+        <article class="metrics-grid">
+          <div class="metric card">
+            <h3>Total Spent</h3>
+            <p id="rangeTotalSpentMetric">Rs 0.00</p>
+          </div>
+          <div class="metric card">
+            <h3>Daily Average</h3>
+            <p id="rangeAvgMetric">Rs 0.00</p>
+            <small id="rangeMonthlySub" class="muted-text"></small>
+          </div>
+          <div class="metric card">
+            <h3>Total Top-Ups</h3>
+            <p id="rangeTopUpsMetric">Rs 0.00</p>
+          </div>
+          <div class="metric card">
+            <h3>Highest Spend</h3>
+            <p id="rangeHighestSpendMetric">Rs 0.00</p>
+            <small id="rangeHighestSpendSub" class="muted-text"></small>
+          </div>
+          <div class="metric card">
+            <h3>Highest Balance</h3>
+            <p id="rangeHighestBalanceMetric">Rs 0.00</p>
+          </div>
+          <div class="metric card">
+            <h3>Days Logged</h3>
+            <p id="rangeLoggedDaysMetric">0 / 7</p>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h2>Range Trend</h2>
+            <div class="btn-row">
+              <button type="button" class="pill active" data-range-chart-mode="spend">Daily Spend</button>
+              <button type="button" class="pill" data-range-chart-mode="balance">Balance</button>
+            </div>
+          </div>
+          <div id="rangeChartContainer" class="chart-box"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h2>Entries in Selected Range</h2>
+            <input id="rangeSearchInput" class="search-input" type="search" placeholder="Filter by cycle, note, or date...">
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Cycle</th>
+                  <th>Remaining</th>
+                  <th>Spend</th>
+                  <th>Top-Up</th>
+                  <th>Note</th>
+                </tr>
+              </thead>
+              <tbody id="rangeEntriesBody"></tbody>
             </table>
           </div>
         </article>
