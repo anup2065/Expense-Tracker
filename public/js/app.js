@@ -1,5 +1,5 @@
 import { generateId, hashPin } from "./crypto.js";
-import { analyzeCycle, analyzeRange, computeAllTimeRecords, formatRs, round2, shiftDateISO, todayISO } from "./metrics.js";
+import { analyzeCycle, analyzeRange, computeAllTimeRecords, formatRs, getLatestBalanceDate, round2, shiftDateISO, todayISO } from "./metrics.js";
 import { renderTrendChart } from "./charts.js";
 import {
   changePinRemote,
@@ -182,8 +182,14 @@ function bindEvents() {
   if (el.rangeFromInput && el.rangeToInput) {
     el.rangeToInput.value = todayISO();
     el.rangeFromInput.value = shiftDateISO(todayISO(), -6);
-    el.rangeFromInput.addEventListener("change", () => renderRangeView());
-    el.rangeToInput.addEventListener("change", () => renderRangeView());
+    el.rangeFromInput.addEventListener("change", () => {
+      el.rangeFromInput.dataset.edited = "1";
+      renderRangeView();
+    });
+    el.rangeToInput.addEventListener("change", () => {
+      el.rangeFromInput.dataset.edited = "1";
+      renderRangeView();
+    });
   }
 
   document.querySelectorAll("[data-range-preset]").forEach((btn) => {
@@ -191,6 +197,11 @@ function bindEvents() {
       rangePreset = btn.dataset.rangePreset;
       document.querySelectorAll("[data-range-preset]").forEach((b) => b.classList.toggle("active", b === btn));
       el.customRangeBar?.classList.toggle("hidden", rangePreset !== "custom");
+      if (rangePreset === "custom" && el.rangeFromInput && el.rangeToInput && !el.rangeFromInput.dataset.edited) {
+        const anchor = getLatestBalanceDate(state.activeCycle, state.archivedCycles) || todayISO();
+        el.rangeToInput.value = anchor;
+        el.rangeFromInput.value = shiftDateISO(anchor, -6);
+      }
       renderRangeView();
     });
   });
@@ -798,16 +809,16 @@ function openMergeCycleModal(cycle) {
 function renderRangeView() {
   if (!el.rangePeriodMeta) return;
 
-  const today = todayISO();
-  let startDate = shiftDateISO(today, -6);
-  let endDate = today;
+  const anchorDate = getLatestBalanceDate(state.activeCycle, state.archivedCycles) || todayISO();
+  let startDate = shiftDateISO(anchorDate, -6);
+  let endDate = anchorDate;
 
   if (rangePreset === "30") {
-    startDate = shiftDateISO(today, -29);
-    endDate = today;
+    startDate = shiftDateISO(anchorDate, -29);
+    endDate = anchorDate;
   } else if (rangePreset === "custom") {
-    startDate = el.rangeFromInput?.value || shiftDateISO(today, -6);
-    endDate = el.rangeToInput?.value || today;
+    startDate = el.rangeFromInput?.value || shiftDateISO(anchorDate, -6);
+    endDate = el.rangeToInput?.value || anchorDate;
   }
 
   if (startDate > endDate) {
@@ -830,9 +841,12 @@ function renderRangeView() {
   if (!range.firstEverDate) {
     el.rangePeriodMeta.textContent = `${range.startDate} to ${range.endDate} · No entries logged yet`;
   } else if (range.divisorDays === 0) {
-    el.rangePeriodMeta.textContent = `${range.startDate} to ${range.endDate} · Before your first logged date (${range.firstEverDate})`;
-  } else if (range.effectiveStartDate !== range.startDate) {
-    el.rangePeriodMeta.textContent = `${range.startDate} to ${range.endDate} · Average divided by ${range.divisorDays} day(s) (since first log on ${range.firstEverDate})`;
+    el.rangePeriodMeta.textContent =
+      range.endDate < range.firstEverDate
+        ? `${range.startDate} to ${range.endDate} · Before your first logged date (${range.firstEverDate})`
+        : `${range.startDate} to ${range.endDate} · After your latest Balance check-in (${range.latestBalanceDate})`;
+  } else if (range.effectiveStartDate !== range.startDate || range.effectiveEndDate !== range.endDate) {
+    el.rangePeriodMeta.textContent = `${range.startDate} to ${range.endDate} · Average divided by ${range.divisorDays} day(s) (${range.effectiveStartDate} to ${range.effectiveEndDate})`;
   } else {
     el.rangePeriodMeta.textContent = `${range.startDate} to ${range.endDate} · ${range.rangeDays} day(s) (average divided by all ${range.divisorDays} days)`;
   }

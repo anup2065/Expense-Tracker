@@ -131,18 +131,34 @@ export function shiftDateISO(dateISO, deltaDays) {
   return dt.toISOString().slice(0, 10);
 }
 
+export function getLatestBalanceDate(activeCycle, archivedCycles = []) {
+  let latest = null;
+  for (const cycle of [activeCycle, ...archivedCycles].filter(Boolean)) {
+    for (const entry of cycle.entries || []) {
+      if (entry.type === "balance" && (!latest || entry.date > latest)) {
+        latest = entry.date;
+      }
+    }
+  }
+  return latest;
+}
+
 export function analyzeRange(activeCycle, archivedCycles = [], startDate, endDate) {
   const rangeDays = startDate && endDate && startDate <= endDate
     ? daysBetweenISO(startDate, endDate) + 1
     : 0;
 
   let firstEverDate = null;
+  let latestBalanceDate = null;
   const allEntries = [];
   for (const cycle of [activeCycle, ...archivedCycles].filter(Boolean)) {
     const analyzed = analyzeCycle(cycle);
     for (const entry of analyzed.entries) {
       if (!firstEverDate || entry.date < firstEverDate) {
         firstEverDate = entry.date;
+      }
+      if (entry.type === "balance" && (!latestBalanceDate || entry.date > latestBalanceDate)) {
+        latestBalanceDate = entry.date;
       }
       if (entry.date >= startDate && entry.date <= endDate) {
         allEntries.push({
@@ -179,9 +195,12 @@ export function analyzeRange(activeCycle, archivedCycles = [], startDate, endDat
   const effectiveStartDate =
     firstEverDate && startDate < firstEverDate ? firstEverDate : startDate;
 
+  const effectiveEndDate =
+    latestBalanceDate && endDate > latestBalanceDate ? latestBalanceDate : endDate;
+
   const divisorDays =
-    firstEverDate && effectiveStartDate && endDate && effectiveStartDate <= endDate
-      ? daysBetweenISO(effectiveStartDate, endDate) + 1
+    firstEverDate && effectiveStartDate && effectiveEndDate && effectiveStartDate <= effectiveEndDate
+      ? daysBetweenISO(effectiveStartDate, effectiveEndDate) + 1
       : 0;
 
   const dailyAverage = divisorDays > 0 ? round2(totalSpent / divisorDays) : 0;
@@ -191,7 +210,9 @@ export function analyzeRange(activeCycle, archivedCycles = [], startDate, endDat
     startDate,
     endDate,
     firstEverDate,
+    latestBalanceDate,
     effectiveStartDate,
+    effectiveEndDate,
     rangeDays,
     divisorDays,
     loggedDays: uniqueDates.size,
